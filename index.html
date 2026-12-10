@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>학생부 기재 점검 도우미</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<title>학생부 기재 점검 도우미 2.0</title>
+<!-- V2: local system fonts; no external resources -->
 <style>
 :root{
   --bg:#f5f6f8; --surface:#ffffff; --surface-2:#f2f4f6; --border:#e3e6ea; --border-strong:#cfd4da; --text:#191f28; --muted:#4e5968; --faint:#8b95a1;
@@ -227,11 +227,11 @@ footer{color:var(--faint);font-size:var(--f12);padding:16px 0 32px}
   <div class="wrap">
     <div class="logo" aria-hidden="true">점</div>
     <div>
-      <h1>학생부 기재 점검 도우미</h1>
+      <h1>학생부 기재 점검 도우미 2.0</h1>
       <div class="sub">2026학년도 학교생활기록부 기재요령 기준</div>
     </div>
     <div class="spacer"></div>
-    <span id="lvPill" class="pill lv hidden"></span>
+    <button type="button" class="btn sm" id="btnResetAll">전체 데이터 삭제</button><span id="lvPill" class="pill lv hidden"></span>
     <span class="pill" title="파일 외부 전송 없음"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>브라우저 내 처리</span>
   </div>
 </header>
@@ -357,9 +357,11 @@ footer{color:var(--faint);font-size:var(--f12);padding:16px 0 32px}
 
   <section class="card hidden" id="stepResult">
     <div class="step"><span class="no">4</span><h2>점검 결과</h2></div>
-    <div class="stats" id="stats"></div>
+    <div class="stats" id="stats"></div><div id="reviewProgress" class="note" style="margin-bottom:12px"></div><div id="skipNotice" class="note warn hidden" style="margin-bottom:12px"></div>
     <div class="toolbar">
       <button class="btn primary" id="btnExport" type="button">엑셀 점검표 저장</button>
+      <button class="btn" id="btnSafeExport" type="button">최소정보 보고서</button>
+      <button class="btn" id="btnRecheck" type="button">수정본 전체 재점검</button>
       <div class="legend"><span class="chip V" title="기재요령상 기재 불가 의심">위반 의심</span><span class="chip C" title="교사 판단 필요">확인 필요</span><span class="chip N" title="형식·표기">참고</span></div>
     </div>
     <div class="tabs" role="tablist" id="resTabs">
@@ -375,14 +377,20 @@ footer{color:var(--faint);font-size:var(--f12);padding:16px 0 32px}
       <label class="chk"><input type="checkbox" data-sev="N" checked> 참고</label>
       <select id="fCat" aria-label="점검 유형"><option value="">모든 점검 유형</option></select>
       <input type="text" id="fName" placeholder="학생 검색" aria-label="학생 검색">
-      <label class="chk"><input type="checkbox" id="fOnly" checked> 지적 있는 학생만</label>
+      <label class="chk"><input type="checkbox" id="fOnly" checked> 지적 있는 학생만</label><label class="chk"><input type="checkbox" id="fPending"> 미확인 기록만</label>
     </div>
     <div id="resBody"></div>
   </section>
 </main>
+<dialog class="lv-dlg" id="editDlg" aria-labelledby="editTitle" style="width:min(860px,calc(100vw - 24px))">
+ <div class="dlg-h"><h3 id="editTitle">수정 · 재점검</h3><button class="btn sm" id="editClose">닫기</button></div>
+ <div class="dlg-b"><div class="note">교사가 직접 수정합니다. 새로운 관찰 사실을 임의로 추가하지 마세요. 저장하면 전체 자료의 반복·유사도까지 다시 점검합니다.</div>
+ <h4>최초 입력 원문</h4><div class="txt" id="editOriginal"></div><h4>수정 내용</h4><textarea id="editText" rows="7"></textarea><p id="editMeter" class="small"></p><div id="editPreview"></div></div>
+ <div class="dlg-f" style="flex-wrap:wrap"><button class="btn" id="editRestore">원문 복원</button><button class="btn" id="editCopy">복사</button><button class="btn" id="editTest">미리 점검</button><button class="btn primary" id="editSave">저장 · 전체 재점검</button></div>
+</dialog>
 
 <footer>
-  <div class="wrap">보조 점검 도구 · 최종 판단은 기재요령 원문과 학교 학업성적관리위원회 기준 · 파일 외부 전송 없음</div>
+  <div class="wrap">V2.0 · 보조 점검 도구 · 최종 판단은 기재요령 원문과 학교 학업성적관리위원회 기준 · 파일 외부 전송 없음 · 수정본은 메모리에만 보관되며 새로고침하면 사라집니다.</div>
 </footer>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -762,10 +770,10 @@ const ALLOWED_CHAR = /[가-힣A-Za-z0-9 \n.,?!'"()[\]\-~%/:;·･ㆍ‧‘’“
 const Engine = (() => {
   const norm = s => String(s ?? '').replace(/\r\n?/g, '\n');
 
-  /* 교육정보시스템 기준 Byte: 한글 3, 영문·숫자 1, 엔터 1 (UTF-8과 같음) */
+  /* 교육정보시스템 기준 Byte: 한글 3, 영문·숫자 1, 엔터 1 (2026 기재요령 기준) */
   function neisBytes(s) {
     let b = 0;
-    for (const ch of s) {
+    for (const ch of norm(s)) {
       const c = ch.codePointAt(0);
       b += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
     }
@@ -976,7 +984,7 @@ const Engine = (() => {
 
     const cols = [];
     for (let c = 0; c < width; c++) {
-      if (c !== noCol && !hasData(c)) continue;
+      const populated = c === noCol || hasData(c);
       const parts = [];
       for (let r = hr; r < ds; r++) {
         const m = cover(r, c);
@@ -988,7 +996,7 @@ const Engine = (() => {
       }
       const label = parts.join(' ');
       const kind = ilramKind(level, flat(label), c, noCol);
-      if (kind) cols.push({ c, label, kind });
+      if (kind && (populated || (label && aoa.slice(hr, ds).some(row => clean(row?.[c]))))) cols.push({ c, label, kind });
     }
     const nameCol = cols.find(x => x.kind === 'name')?.c ?? -1;
     const content = cols.filter(x => x.kind !== 'no' && x.kind !== 'name');
@@ -1063,9 +1071,13 @@ const Engine = (() => {
       const s = m.index, e = s + m[0].length;
       if (rule.skip && rule.skip(ctx, m[0], text)) continue;
       if (allowed(ctx, text, s, e)) continue;
+      const sentence = sentences(text).find(x => x.s <= s && x.e >= e)?.t || m[0];
+      const study = /조사|분석|탐구|참고|읽고|읽음|학습|이해|비교|자료|사례|절차|제도/.test(sentence);
+      const direct = /(?:투고|등재|게재|출원|등록|참가|출전|수상|합격|취득|연수)(?:을|를)?\s*(?:하였|했|함|하여|하고|받|성공|완료)|직접\s*(?:투고|발표|출원|등록|참가)/.test(sentence);
+      const contextual = ['thesis','ip','mock','abroad'].includes(rule.id) && study && !direct;
       out.push({
-        sev: resolve(rule.sev, ctx), kind: '기재 금지', cat: rule.cat, group: rule.group, match: m[0].trim(),
-        spans: [[s, e]], msg: typeof rule.msg === 'function' ? rule.msg(ctx.level) : rule.msg, ref: resolve(rule.ref, ctx)
+        sev: contextual ? 'C' : resolve(rule.sev, ctx), kind: '기재 금지', cat: rule.cat, group: rule.group, match: m[0].trim(),
+        spans: [[s, e]], msg: contextual ? "학습·조사 문맥일 가능성이 있습니다. 실제 학생의 금지 활동·실적 기재 여부를 원문과 기재요령으로 확인하세요." : typeof rule.msg === 'function' ? rule.msg(ctx.level) : rule.msg, ref: resolve(rule.ref, ctx)
       });
     }
   }
@@ -1297,10 +1309,10 @@ const Engine = (() => {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(r);
     }
-    const shared = [];
+    const shared = [], skipped = [];
     for (const list of groups.values()) {
       const map = new Map();
-      for (const r of list) {
+      if (opts.repeat) for (const r of list) {
         const seen = new Set();
         for (const s of sentences(r.text)) {
           const n = normSent(s.t);
@@ -1323,6 +1335,7 @@ const Engine = (() => {
           o.r.issues.push({ sev: 'C', kind: '복붙 점검', cat: '다른 학생과 같은 문장', match: clip(o.s.t.trim(), 40), spans: [[o.s.s, o.s.e]], count: 1, msg: `같은 문장이 다른 학생 ${others.length}명(${others.slice(0, 5).join(', ')}${others.length > 5 ? ' 외' : ''})의 기재 내용에도 있습니다. 학생의 개별적 특성이 드러나는지 확인하세요.`, ref: 'p.18 (유의사항 1·2)' });
         }
       }
+      if (opts.similarity && list.length > 800) skipped.push(`${list[0].item} ${list[0].subject || ""}: ${list.length}건`);
       if (opts.similarity && list.length <= 800) {
         const grams = list.map(r => trigrams(normSent(r.text)));
         const best = list.map(() => []);
@@ -1340,13 +1353,13 @@ const Engine = (() => {
           if (!best[i].length) return;
           best[i].sort((a, b) => b[0] - a[0]);
           const top = best[i].slice(0, 3);
-          const same = top[0][0] >= 0.999;
+          const same = r.text === top[0][1].text;
           r.issues.push({ sev: 'C', kind: '복붙 점검', cat: same ? '전체 내용 동일' : '전체 내용 유사', match: top.map(([s, o]) => `${who(o)} ${Math.round(s * 100)}%`).join(', '), spans: [], count: 1, msg: same ? `다른 학생(${who(top[0][1])})과 내용이 같습니다. 복사·붙여넣기 실수가 아닌지 확인하세요.` : `다른 학생과 내용이 매우 비슷합니다(유사도 ${Math.round(top[0][0] * 100)}%). 학생의 개별적 특성이 드러나도록 작성되었는지 확인하세요.`, ref: 'p.18 (유의사항 1·2)' });
         });
       }
     }
     shared.sort((a, b) => b.count - a.count);
-    return shared;
+    return {shared, skipped};
   }
 
   const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
@@ -1384,12 +1397,12 @@ const Engine = (() => {
       if (opts.names) checkNames(rec, nameRe, fmt);
       rec.issues.push(...fmt);
     }
-    const shared = opts.repeat ? checkRepeat(recs, opts) : [];
+    const {shared, skipped} = (opts.repeat || opts.similarity) ? checkRepeat(recs, opts) : {shared:[], skipped:[]};
     for (const rec of recs) {
       rec.issues.forEach(i => { i.count = i.count || i.spans.length || 1; });
       rec.issues.sort((a, b) => SEV_RANK[b.sev] - SEV_RANK[a.sev] || (a.spans[0]?.[0] ?? -1) - (b.spans[0]?.[0] ?? -1));
     }
-    return { shared };
+    return { shared, skipped };
   }
 
   return { norm, neisBytes, charLen, itemsOf, itemById, guessItem, guessRole, ROLES, detectHeader, analyzeSheet, buildRecords, run, sentences, colLetter, clip, isIlram, parseIlram, splitSubjects };
@@ -1425,6 +1438,7 @@ const S = { level: null, sheets: [], recs: [], shared: [], students: [], rtab: '
 
 /* ------------------------------ 1단계 ------------------------------ */
 function setLevel(lv) {
+  if (S.level && S.level !== lv && S.recs.some(r => r.text !== r.original || r.review) && !confirm('학교급을 변경하면 수정 상태가 사라집니다. 계속할까요?')) return;
   S.level = lv;
   store.set('level', lv);
   $$('.levels [data-level]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.level === lv)); b.parentElement.classList.toggle('on', b.dataset.level === lv); });
@@ -1435,6 +1449,7 @@ function setLevel(lv) {
   $('#schoolField').classList.toggle('hidden', lv !== 'high');
   $('#neisRows').innerHTML = NEIS_GUIDE[lv].map(g => `<tr><td>${esc(g.item)}</td>${g.path ? `<td class="path">${esc(g.path)}</td>` : `<td class="path none">경로 표기 없음 · ${esc(g.alt)}</td>`}<td class="small">${esc(g.who)}</td></tr>`).join('');
   $('#pasteItem').innerHTML =L.items.map(i => `<option value="${i.id}">${esc(i.label)}${i.limit ? ` (${i.limit}자)` : ''}</option>`).join('');
+  S.recs = []; S.students = []; S.shared = []; S.skipped = [];
   if (S.sheets.length) { S.sheets.forEach(sh => { if (sh.kind === 'ilram') sh.ilram = Engine.parseIlram(sh, lv); else Engine.analyzeSheet(sh, lv); }); renderSheets(); }
   $('#stepResult').classList.add('hidden');
   markDone();
@@ -1697,14 +1712,14 @@ $('#sheets').addEventListener('click', e => {
 const optEls = $$('[data-opt]');
 const savedOpts = store.get('opts', null);
 if (savedOpts) optEls.forEach(el => { if (!el.disabled && el.dataset.opt in savedOpts) el.checked = savedOpts[el.dataset.opt]; });
-['optSchool', 'optCustom', 'optAllow'].forEach(id => { const v = store.get(id, ''); if (v) $('#' + id).value = v; });
+try { ['optSchool','optCustom','optAllow'].forEach(id => localStorage.removeItem('sgbchk:'+id)); } catch {}
 
 const splitWords = v => v.split(/[,，\n]/).map(s => s.trim()).filter(s => s.length >= 2);
 function readOpts() {
   const o = {};
   optEls.forEach(el => { o[el.dataset.opt] = el.checked; });
   store.set('opts', o);
-  ['optSchool', 'optCustom', 'optAllow'].forEach(id => store.set(id, $('#' + id).value));
+  // 학교 식별어·사용자 단어는 현재 세션에만 유지합니다.
   o.schoolWords = S.level === 'high' ? splitWords($('#optSchool').value) : [];
   o.custom = splitWords($('#optCustom').value);
   o.allow = splitWords($('#optAllow').value);
@@ -1716,12 +1731,16 @@ function readOpts() {
 $('#btnRun').addEventListener('click', () => runCheck());
 
 function runCheck(sheets = S.sheets) {
+  if (S.recs.some(r => r.original !== undefined && (r.text !== r.original || r.review)) && !confirm('원본 자료를 다시 읽으면 수정 및 확인 상태가 사라집니다. 계속할까요?')) return;
   const recs = Engine.buildRecords(sheets, S.level);
   if (!recs.length) { $('#runMsg').textContent = '점검할 내용 없음 · 열 역할 확인'; return; }
   $('#runMsg').innerHTML = '<span class="spin"></span> 점검 중';
   setTimeout(() => {
     const opts = readOpts();
-    const { shared } = Engine.run(recs, S.level, opts);
+    groupStudents(recs); // resolve unambiguous identity before cross-student comparison
+    const { shared, skipped } = Engine.run(recs, S.level, opts);
+    recs.forEach(r => { r.original = r.text; r.review = false; });
+    S.opts = opts; S.skipped = skipped;
     S.recs = recs; S.shared = shared;
     S.students = groupStudents(recs);
     $('#runMsg').textContent = `${recs.length.toLocaleString()}건 점검 완료`;
@@ -1767,12 +1786,17 @@ function filters() {
     sev: new Set($$('#filters [data-sev]').filter(x => x.checked).map(x => x.dataset.sev)),
     cat: $('#fCat').value,
     name: $('#fName').value.trim(),
+    pending: $('#fPending').checked,
     only: $('#fOnly').checked
   };
 }
 const passIssue = (i, f) => f.sev.has(i.sev) && (!f.cat || i.cat === f.cat);
 
 function renderResults() {
+  const done = S.recs.filter(r => r.review).length, changed = S.recs.filter(r => r.text !== r.original).length;
+  $('#reviewProgress').textContent = `교사 확인 ${done} / ${S.recs.length}건 · 수정 ${changed}건 · 확인 완료는 규정 준수를 보증하지 않습니다.`;
+  $('#skipNotice').classList.toggle('hidden', !(S.skipped || []).length);
+  $('#skipNotice').textContent = '전체 유사도 점검 생략 (800건 초과 그룹): ' + (S.skipped || []).join(', ');
   const all = S.recs.flatMap(r => r.issues);
   const c = { V: 0, C: 0, N: 0 };
   all.forEach(i => c[i.sev]++);
@@ -1814,6 +1838,7 @@ function renderTab() {
 function renderStudents(body, f) {
   const list = S.students.filter(st => {
     if (f.name && !stuLabel(st).includes(f.name)) return false;
+    if (f.pending && !st.recs.some(r => !r.review)) return false;
     if (f.only && !st.recs.some(r => r.issues.some(i => passIssue(i, f)))) return false;
     return true;
   });
@@ -1836,7 +1861,7 @@ function renderStudents(body, f) {
 }
 
 function studentBody(st, f) {
-  const recs = st.recs.filter(r => !f.only || r.issues.some(i => passIssue(i, f)) || st.recs.length <= 6);
+  const recs = st.recs.filter(r => (!f.pending || !r.review) && (!f.only || r.issues.some(i => passIssue(i, f)) || st.recs.length <= 6));
   return recs.map(r => recBlock(r, f)).join('') || '<div class="empty">지적 사항 없음</div>';
 }
 
@@ -1852,6 +1877,7 @@ function recBlock(r, f) {
     <div class="rec-h"><span class="it">${esc(recTitle(r))}</span>${meter(r)}<span class="tiny muted">${esc(r.sheet.fileName)} › ${esc(r.sheet.sheetName)} ${r.row}행</span></div>
     <div class="txt">${r.text.trim() ? highlight(r.text, iss) : '<span class="muted">(비어 있음)</span>'}</div>
     ${iss.length ? `<ul class="iss">${iss.map(issueLi).join('')}</ul>` : ''}
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-edit="${r.id}">수정 · 재점검</button><button class="btn sm" data-review="${r.id}">${r.review ? '확인 완료 취소' : '교사 확인 완료'}</button>${r.review ? '<span class="chip ok">확인 완료</span>' : '<span class="chip N">미확인</span>'}${r.text !== r.original ? '<span class="chip C">수정됨</span>' : ''}</div>
   </div>`;
 }
 
@@ -2032,9 +2058,52 @@ function exportXlsx() {
   crit.push(['유의', '키워드·패턴 기반 자동 점검이므로 누락·오탐이 있을 수 있습니다. 최종 판단은 기재요령 원문과 학교 학업성적관리위원회 기준에 따르세요.', '']);
   XLSX.utils.book_append_sheet(wb, sheetFrom(crit, [22, 100, 22]), '점검 기준');
 
+  const edits = [['학년','반','번호','성명','항목','과목','최초 원문','현재 수정본','교사 확인','수정 여부']];
+  S.students.forEach(st=>st.recs.forEach(r=>edits.push([st.grade,st.ban,st.no,st.name,itemLabel(r.item),r.subject||'',r.original,r.text,r.review?'완료':'미확인',r.original!==r.text?'수정':'원본'])));
+  XLSX.utils.book_append_sheet(wb,sheetFrom(edits,[6,6,6,12,24,15,80,80,14,12]),'수정 및 확인');
   XLSX.writeFile(wb, `학생부_기재점검표_${L.label}_${ymd}.xlsx`);
 }
-$('#btnExport').addEventListener('click', exportXlsx);
+$('#btnExport').addEventListener('click', () => { if(confirm('학생 실명 및 기록 원문이 포함됩니다. 안전한 장소에 저장할까요?')) exportXlsx(); });
+let editing = null;
+function refreshCurrent() {
+  groupStudents(S.recs);
+  const result = Engine.run(S.recs, S.level, S.opts || readOpts());
+  S.shared = result.shared; S.skipped = result.skipped; S.students = groupStudents(S.recs);
+  const opened = $$('.stu[open]').map(x=>x.dataset.key);
+  renderResults();
+  $$('.stu').forEach(x=>{if(opened.includes(x.dataset.key)) x.open=true;});
+}
+function editMeter() {
+  const t = $('#editText').value, b = Engine.neisBytes(t), lim = editing?.maxBytes;
+  $('#editMeter').textContent = `${Engine.charLen(t)}자 · ${b} Byte${lim ? ` / ${lim} Byte · ${lim-b} Byte 남음` : ' · 별도 한도 없음'}`;
+  $('#editMeter').style.color = lim && b > lim ? 'var(--v)' : 'var(--muted)';
+  $('#editPreview').replaceChildren();
+}
+$('#resBody').addEventListener('click', e=>{
+  const btn=e.target.closest('[data-edit],[data-review]'); if(!btn) return;
+  const r=S.recs.find(x=>x.id===Number(btn.dataset.edit ?? btn.dataset.review)); if(!r) return;
+  if(btn.hasAttribute('data-review')) { r.review=!r.review; const opened=$$('.stu[open]').map(x=>x.dataset.key); renderResults(); $$('.stu').forEach(x=>{if(opened.includes(x.dataset.key)) x.open=true;}); return; }
+  editing=r; $('#editTitle').textContent=recTitle(r)+' · '+r.name; $('#editOriginal').textContent=r.original; $('#editText').value=r.text; editMeter(); $('#editDlg').showModal();
+});
+$('#editText').addEventListener('input',editMeter);
+$('#editClose').onclick=()=>$('#editDlg').close();
+$('#editRestore').onclick=()=>{if(editing){$('#editText').value=editing.original;editMeter();}};
+$('#editCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#editText').value);showToast('복사 완료');}catch{ $('#editText').select(); showToast('Ctrl+C로 복사하세요'); }};
+$('#editTest').onclick=()=>{
+  if(!editing)return;
+  const test=S.recs.map(r=>({...r,text:r===editing?Engine.norm($('#editText').value):r.text,issues:[]}));
+  const result=Engine.run(test,S.level,S.opts || readOpts()); const r=test.find(x=>x.id===editing.id);
+  $('#editPreview').innerHTML='<h4>미리 점검 결과</h4>'+ (r.issues.length?`<ul class="iss">${r.issues.map(issueLi).join('')}</ul>`:'<p class="muted">설정된 규칙에서 지적 없음 · 교사 최종 확인 필요</p>')+(result.skipped.length?'<p class="muted">일부 대용량 그룹 유사도 검사 생략</p>':'');
+};
+$('#editSave').onclick=()=>{if(!editing)return;editing.text=Engine.norm($('#editText').value); S.recs.forEach(r=>r.review=false); $('#editDlg').close();editing=null;refreshCurrent();showToast('수정 저장 및 전체 재점검 완료');};
+$('#btnRecheck').onclick=()=>{if(S.recs.length){S.opts=readOpts(); S.recs.forEach(r=>r.review=false);refreshCurrent();showToast('수정본 재점검 완료');}};
+$('#btnResetAll').onclick=()=>{if(!confirm('업로드 자료, 수정 내용, 점검 결과 및 저장 설정을 모두 삭제할까요? 다운로드한 파일은 별도로 삭제해야 합니다.'))return;try{Object.keys(localStorage).filter(k=>k.startsWith('sgbchk:')).forEach(k=>localStorage.removeItem(k));}catch{} location.reload();};
+$('#btnSafeExport').onclick=()=>{
+ if(!S.recs.length||!needLib())return;
+ const wb=XLSX.utils.book_new(), rows=[['학생 식별코드','기재 항목','과목/영역','Byte','한도','위반 의심','확인 필요','참고','교사 확인','수정 여부']];
+ S.students.forEach((st,i)=>st.recs.forEach(r=>rows.push(['S'+String(i+1).padStart(4,'0'),itemLabel(r.item),'',r.bytes,r.maxBytes||'',r.issues.filter(x=>x.sev==='V').length,r.issues.filter(x=>x.sev==='C').length,r.issues.filter(x=>x.sev==='N').length,r.review?'완료':'미확인',r.text!==r.original?'수정':'원본'])));
+ XLSX.utils.book_append_sheet(wb,sheetFrom(rows,[16,28,15,10,10,12,12,10,14,14]),'최소정보 점검표'); XLSX.writeFile(wb,'학생부_최소정보_점검표.xlsx');
+};
 
 /* ------------------------------ 예시 데이터(종합일람표 형식, 가상의 학생) ------------------------------ */
 function sampleIlram() {
